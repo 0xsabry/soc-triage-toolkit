@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+out/
+incident-report.md
+incident-report.json
+indicators.stix.json
+indicators.csv

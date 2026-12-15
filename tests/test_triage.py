@@ -1,0 +1,115 @@
+"""Unit tests for parser, detectors and report (stdlib unittest)."""
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+
+from generate_sample_logs import generate  # noqa: E402
+from soc_triage.detectors import (  # noqa: E402
+    detect_brute_force,
+    detect_password_spraying,
+    detect_privilege_escalation,
+    detect_rapid_source_change,
+    run_all_detectors,
+)
+from soc_triage.models import EventType  # noqa: E402
+from soc_triage.parser import parse_line, parse_lines  # noqa: E402
+from soc_triage.report import build_report, render_markdown  # noqa: E402
+
+
+class ParserTests(unittest.TestCase):
+    def test_sshd_failure(self):
+        event = parse_line(
+            "2026-12-01T02:14:03Z srv-01 sshd[811]: Failed password for admin "
+            "from 203.0.113.9 port 51234 ssh2")
+        self.assertIsNotNone(event)
+        self.assertEqual(event.event_type, EventType.LOGIN_FAILED)
+        self.assertEqual(event.user, "admin")
+        self.assertEqual(event.source_ip, "203.0.113.9")
+
+    def test_sshd_invalid_user(self):
+        event = parse_line(
+            "2026-12-01T02:14:03Z srv-01 sshd[811]: Failed password for "
+            "invalid user oracle from 203.0.113.9 port 51234 ssh2")
+        self.assertEqual(event.user, "oracle")
+
+    def test_sudo(self):
+        event = parse_line(
+            "2026-12-01T03:01:00Z srv-01 sudo: mohamed : TTY=pts/0 ; "
+            "PWD=/home/mohamed ; USER=root ; COMMAND=/bin/bash")
+        self.assertEqual(event.event_type, EventType.SUDO_COMMAND)
+        self.assertIn("/bin/bash", event.detail)
+
+    def test_windows_events(self):
+        for eid, expected in [(4624, EventType.LOGIN_SUCCESS),
+                              (4625, EventType.LOGIN_FAILED),
+                              (4672, EventType.SPECIAL_PRIVILEGES),
+                              (4728, EventType.GROUP_MEMBER_ADDED)]:
+            event = parse_line(
+                f"2026-12-01T04:00:00Z WIN-DC01 Security EventID={eid} "
+                "Account=admin SourceIP=203.0.113.9 LogonType=3")
+            self.assertEqual(event.event_type, expected)
+
+    def test_unparsed_lines_counted(self):
+        events, unparsed = parse_lines(["garbage line", "", "also garbage"])
+        self.assertEqual(events, [])
+        self.assertEqual(unparsed, 2)
+
+
+class DetectorTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.events, cls.unparsed = parse_lines(generate())
+
+    def test_sample_dataset_fully_parses(self):
+        self.assertEqual(self.unparsed, 0)
+        self.assertEqual(len(self.events), len(generate()))
+
+    def test_brute_force_fires_once(self):
+        findings = detect_brute_force(self.events)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].users, ["admin"])
+        self.assertEqual(findings[0].event_count, 8)
+        self.assertEqual(findings[0].mitre_technique, "T1110.001")
+
+    def test_spraying_fires_once_with_six_users(self):
+        findings = detect_password_spraying(self.events)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(len(findings[0].users), 6)
+
+    def test_rapid_source_change_fires_once(self):
+        findings = detect_rapid_source_change(self.events)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].users, ["mohamed"])
+
+    def test_privilege_escalation_three_findings(self):
+        findings = detect_privilege_escalation(self.events)
+        self.assertEqual([f.rule_id for f in findings],
+                         ["ST-004", "ST-005", "ST-006"])
+
+    def test_benign_trickle_does_not_fire(self):
+        # 'backup' has 4 failures over 3 hours: below threshold and window.
+        findings = detect_brute_force(self.events)
+        self.assertNotIn("backup", [u for f in findings for u in f.users])
+
+    def test_total_findings_on_sample(self):
+        self.assertEqual(len(run_all_detectors(self.events)), 6)
+
+
+class ReportTests(unittest.TestCase):
+    def test_report_shape_and_markdown(self):
+        events, unparsed = parse_lines(generate())
+        report = build_report(events, run_all_detectors(events), unparsed)
+        self.assertEqual(len(report["findings"]), 6)
+        self.assertIn("203.0.113.9", report["iocs"]["source_ips"])
+        self.assertIn("T1110.003", report["mitre_techniques"])
+        markdown = render_markdown(report)
+        self.assertIn("# SOC Triage Incident Report", markdown)
+        self.assertIn("ST-001", markdown)
+
+
+if __name__ == "__main__":
+    unittest.main()

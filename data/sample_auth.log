@@ -1,0 +1,29 @@
+2026-12-01T08:02:00Z srv-01 sshd[811]: Accepted password for mohamed from 198.51.100.7 port 51000 ssh2
+2026-12-01T08:05:00Z srv-01 sshd[811]: Accepted password for sara from 198.51.100.7 port 51001 ssh2
+2026-12-01T08:13:00Z srv-01 sshd[811]: Accepted password for omar from 198.51.100.7 port 51002 ssh2
+2026-12-01T08:17:00Z srv-01 sshd[811]: Accepted password for layla from 198.51.100.7 port 51003 ssh2
+2026-12-01T08:22:00Z srv-01 sshd[811]: Failed password for sara from 198.51.100.7 port 51020 ssh2
+2026-12-01T08:23:00Z srv-01 sshd[811]: Accepted password for sara from 198.51.100.7 port 51021 ssh2
+2026-12-01T09:07:00Z srv-01 sshd[811]: Failed password for backup from 192.0.2.44 port 51100 ssh2
+2026-12-01T10:07:00Z srv-01 sshd[811]: Failed password for backup from 192.0.2.44 port 51101 ssh2
+2026-12-01T10:14:00Z srv-01 sshd[811]: Failed password for admin from 203.0.113.9 port 51200 ssh2
+2026-12-01T10:14:45Z srv-01 sshd[811]: Failed password for admin from 203.0.113.9 port 51201 ssh2
+2026-12-01T10:15:30Z srv-01 sshd[811]: Failed password for admin from 203.0.113.9 port 51202 ssh2
+2026-12-01T10:16:15Z srv-01 sshd[811]: Failed password for admin from 203.0.113.9 port 51203 ssh2
+2026-12-01T10:17:00Z srv-01 sshd[811]: Failed password for admin from 203.0.113.9 port 51204 ssh2
+2026-12-01T10:17:45Z srv-01 sshd[811]: Failed password for admin from 203.0.113.9 port 51205 ssh2
+2026-12-01T10:18:30Z srv-01 sshd[811]: Failed password for admin from 203.0.113.9 port 51206 ssh2
+2026-12-01T10:19:15Z srv-01 sshd[811]: Failed password for admin from 203.0.113.9 port 51207 ssh2
+2026-12-01T11:02:00Z WIN-DC01 Security EventID=4625 Account=ahmed SourceIP=203.0.113.66 LogonType=3
+2026-12-01T11:02:40Z WIN-DC01 Security EventID=4625 Account=nour SourceIP=203.0.113.66 LogonType=3
+2026-12-01T11:03:20Z WIN-DC01 Security EventID=4625 Account=karim SourceIP=203.0.113.66 LogonType=3
+2026-12-01T11:04:00Z WIN-DC01 Security EventID=4625 Account=huda SourceIP=203.0.113.66 LogonType=3
+2026-12-01T11:04:40Z WIN-DC01 Security EventID=4625 Account=tarek SourceIP=203.0.113.66 LogonType=3
+2026-12-01T11:05:20Z WIN-DC01 Security EventID=4625 Account=mona SourceIP=203.0.113.66 LogonType=3
+2026-12-01T11:07:00Z srv-01 sshd[811]: Failed password for backup from 192.0.2.44 port 51102 ssh2
+2026-12-01T12:07:00Z srv-01 sshd[811]: Failed password for backup from 192.0.2.44 port 51103 ssh2
+2026-12-01T12:30:00Z srv-01 sshd[811]: Accepted password for mohamed from 198.51.100.7 port 51300 ssh2
+2026-12-01T12:55:00Z srv-01 sshd[811]: Accepted password for mohamed from 203.0.113.200 port 51301 ssh2
+2026-12-01T13:10:00Z srv-01 sudo: mohamed : TTY=pts/0 ; PWD=/home/mohamed ; USER=root ; COMMAND=/usr/bin/systemctl restart nginx
+2026-12-01T13:40:00Z WIN-DC01 Security EventID=4728 Account=temp.contractor SourceIP=- Group=DomainAdmins
+2026-12-01T14:05:00Z WIN-DC01 Security EventID=4672 Account=svc-backup SourceIP=- LogonType=3
