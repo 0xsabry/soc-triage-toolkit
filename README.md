@@ -108,3 +108,20 @@ findings: 6 {'high': 3, 'medium': 2, 'low': 1}
 ## License
 
 MIT — see [LICENSE](LICENSE).
+## Usage example: Windows Security exports
+
+Export the relevant Security events as one `key=value` line per event (the
+shape used by `samples/windows_security_sample.log`). The parser recognises
+EventIDs 4624 (successful logon), 4625 (failed logon), 4672 (special
+privileges assigned) and 4728 (member added to a security-enabled global
+group); other lines are counted as unparsed rather than silently dropped.
+
+```bash
+PYTHONPATH=src python3 -m soc_triage.cli path/to/windows_export.log --out out/
+```
+
+Then read `out/incident_report.md` for the analyst narrative (severity,
+MITRE ATT&CK mapping, evidence lines and next steps) or
+`out/incident_report.json` to feed the findings into another tool. Check the
+"events parsed / unparsed lines" summary first: a high unparsed count usually
+means the export format does not match the documented line shape yet.
