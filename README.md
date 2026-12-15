@@ -7,6 +7,34 @@ no dependencies, no network calls.
 
 **Author:** Mohamed Sabry Hamdan — SOC Analyst L1 candidate, Egypt.
 
+## Evidence
+
+Screenshots and video recorded from a real terminal running the real
+tools, 15 Dec 2026. Full literal outputs and install commands:
+[EVIDENCE.md](EVIDENCE.md). Video: [demo.mp4](docs/evidence/demo.mp4).
+
+The toolkit CLI on the sample auth log (29 events, 6 findings) and the
+incident report it writes:
+
+![Toolkit CLI and incident report](docs/evidence/toolkit-real.png)
+
+Real TShark 4.2.2 reading the synthetic SSH brute-force pcap in
+`samples/` (12 SYNs to port 22 in 11 seconds, RFC 5737 IPs):
+
+![Real TShark pcap analysis](docs/evidence/tshark-real.png)
+
+Real Suricata 7.0.3 running the rule in
+`samples/suricata-ssh-bruteforce.rules` over the same pcap — alert in
+`fast.log` and `eve.json`:
+
+![Real Suricata alert](docs/evidence/suricata-real.png)
+
+![Recorded terminal demo](docs/evidence/demo.gif)
+
+Unit tests (13 passing):
+
+![Unit tests](docs/evidence/tests-real.png)
+
 ## Problem
 
 First-pass SOC triage is repetitive: read hundreds of auth log lines, spot

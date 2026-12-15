@@ -88,3 +88,31 @@ Command: `head -n 30 /tmp/p1-out/incident-report.md`
 ```
 
 ```
+
+## Real-tool verification (15 Dec 2026)
+
+Screenshots/video in `docs/evidence/` are recordings of a real terminal
+(xterm on Xvfb, scrot/ffmpeg x11grab), not rendered images. Tools:
+TShark 4.2.2 and Suricata 7.0.3, installed with
+`apt-get install tshark suricata`; pcap generated with scapy 2.8.0
+(`tools/generate_sample_pcap.py`, synthetic RFC 5737 traffic:
+12 TCP SYNs 203.0.113.9 -> 198.51.100.7:22 in 11 s + 3 benign SYNs).
+
+```bash
+$ tshark -r samples/ssh-bruteforce-synthetic.pcap -Y 'tcp.dstport==22' | head -13
+    1   0.000000 203.0.113.9 -> 198.51.100.7 TCP 54 40000 -> 22 [SYN] Seq=0 Win=8192 Len=0
+    ...
+   12  11.000000 203.0.113.9 -> 198.51.100.7 TCP 54 40011 -> 22 [SYN] Seq=0 Win=8192 Len=0
+
+$ suricata -V
+This is Suricata version 7.0.3 RELEASE
+$ mkdir -p /tmp/suri-out
+$ suricata -r samples/ssh-bruteforce-synthetic.pcap -S samples/suricata-ssh-bruteforce.rules -l /tmp/suri-out -k none
+i: pcap: read 1 file, 15 packets, 810 bytes
+$ cat /tmp/suri-out/fast.log
+12/15/2025-12:00:06.000000  [**] [1:1000001:1] SOC-LAB Possible SSH brute force - SYN burst from documentation IP [**] [Classification: (null)] [Priority: 3] {TCP} 203.0.113.9:40006 -> 198.51.100.7:22
+$ jq -c 'select(.event_type=="alert") | {src_ip,dest_ip,dest_port,alert:.alert.signature}' /tmp/suri-out/eve.json
+{"src_ip":"203.0.113.9","dest_ip":"198.51.100.7","dest_port":22,"alert":"SOC-LAB Possible SSH brute force - SYN burst from documentation IP"}
+```
+Toolkit numbers unchanged: 29 events parsed, 6 findings
+(3 high / 2 medium / 1 low), 13 unit tests pass.
