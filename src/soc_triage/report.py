@@ -5,7 +5,13 @@ from __future__ import annotations
 import json
 from collections import Counter
 
+from .detectors import MAX_EVIDENCE_LINES
 from .models import Finding, LogEvent
+
+SEVERITY_NOTE = (
+    "Severities are manually configured triage priorities assigned per "
+    "rule, not computed risk scores."
+)
 
 
 def build_report(events: list[LogEvent], findings: list[Finding], unparsed: int) -> dict:
@@ -24,9 +30,11 @@ def build_report(events: list[LogEvent], findings: list[Finding], unparsed: int)
             "last": events[-1].timestamp.isoformat() if events else None,
         },
         "findings_by_severity": dict(Counter(f.severity for f in findings)),
+        "severity_note": SEVERITY_NOTE,
         "findings": [f.to_dict() for f in findings],
         "iocs": iocs,
-        "mitre_techniques": sorted({f.mitre_technique for f in findings}),
+        "mitre_techniques": sorted(
+            {f.mitre_technique for f in findings if f.mitre_technique}),
     }
 
 
@@ -44,6 +52,7 @@ def render_markdown(report: dict) -> str:
         f"- Findings: **{len(report['findings'])}** "
         f"({report['findings_by_severity'] or 'none'})",
         f"- MITRE ATT&CK techniques: {', '.join(report['mitre_techniques']) or 'none'}",
+        f"- Severity note: {report['severity_note']}",
         "",
         "## Indicators of Compromise",
         "",
@@ -57,17 +66,23 @@ def render_markdown(report: dict) -> str:
     if not report["findings"]:
         lines.append("No findings. All detectors ran; nothing crossed a threshold.")
     for finding in report["findings"]:
+        if finding["mitre_technique"]:
+            mitre_line = (f"- MITRE ATT&CK: {finding['mitre_technique']} "
+                          f"({finding['mitre_name']})")
+        else:
+            mitre_line = ("- MITRE ATT&CK: none assigned (informational "
+                          "audit event; no automatic mapping)")
         lines += [
             f"### [{finding['rule_id']}] {finding['title']} — {finding['severity'].upper()}",
             "",
-            f"- MITRE ATT&CK: {finding['mitre_technique']} ({finding['mitre_name']})",
+            mitre_line,
             f"- Window: {finding['first_seen']} → {finding['last_seen']} "
             f"({finding['event_count']} events)",
             f"- Summary: {finding['summary']}",
-            "- Evidence (first lines):",
+            f"- Evidence (first {MAX_EVIDENCE_LINES} lines max):",
             "",
             "```text",
-            *finding["evidence"],
+            *finding["evidence"][:MAX_EVIDENCE_LINES],
             "```",
             "",
         ]
@@ -77,8 +92,17 @@ def render_markdown(report: dict) -> str:
         "- Findings are threshold-based indicators from log data only; confirm "
         "against asset context, change records and user verification before "
         "declaring an incident.",
-        "- Rapid source change (ST-003) has no GeoIP backing; VPN egress "
-        "changes are a common benign explanation.",
+        "- Rapid source-prefix change (ST-003) compares two-octet IPv4 "
+        "prefixes only -- not a network boundary, subnet or location -- "
+        "and has no GeoIP backing; VPN egress changes are a common "
+        "benign explanation.",
+        "- ST-004 (sudo) and ST-006 (EventID 4672) are informational "
+        "audit events with no automatic MITRE mapping; legitimate "
+        "administration, SYSTEM and service logons produce both.",
+        "- ST-005 covers EventID 4728 (security-enabled global groups) "
+        "only: local Administrators (4732) and universal groups (4756) "
+        "are not covered, and no privileged-group filtering is applied.",
+        f"- {SEVERITY_NOTE}",
         "",
     ]
     return "\n".join(lines)

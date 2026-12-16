@@ -2,6 +2,14 @@
 
 Each detector is a pure function: events in, findings out. Thresholds are
 explicit constants so a reviewer can see exactly what fires and why.
+
+Severities are manually configured triage priorities assigned per rule in
+this file. They are not computed risk scores: no asset criticality,
+exposure, confidence or impact model feeds them.
+
+Informational audit events (ST-004 sudo, ST-006 EventID 4672) carry no
+automatic MITRE ATT&CK mapping: routine administration produces both, so
+asserting an adversary technique from the event alone would overclaim.
 """
 
 from __future__ import annotations
@@ -15,7 +23,8 @@ BRUTE_FORCE_THRESHOLD = 5          # failures, same user + source IP
 BRUTE_FORCE_WINDOW = timedelta(minutes=10)
 SPRAY_DISTINCT_USERS = 5           # distinct users failed from one source IP
 SPRAY_WINDOW = timedelta(minutes=10)
-RAPID_SOURCE_WINDOW = timedelta(minutes=60)  # success from a new network
+RAPID_SOURCE_WINDOW = timedelta(minutes=60)  # success, new source prefix
+MAX_EVIDENCE_LINES = 5  # evidence excerpts in a finding are capped at 5 lines
 
 
 def _window(events: list[LogEvent], span: timedelta) -> list[LogEvent] | None:
@@ -43,7 +52,7 @@ def _finding(rule_id, title, severity, technique, name, summary, events):
         event_count=len(events),
         users=sorted({e.user for e in events}),
         source_ips=sorted({e.source_ip for e in events if e.source_ip}),
-        evidence=[e.raw for e in events[:5]],
+        evidence=[e.raw for e in events[:MAX_EVIDENCE_LINES]],
     )
 
 
@@ -68,7 +77,13 @@ def detect_brute_force(events: list[LogEvent]) -> list[Finding]:
 
 
 def detect_password_spraying(events: list[LogEvent]) -> list[Finding]:
-    """One source failing against many distinct accounts in a short window."""
+    """One source failing against many distinct accounts in a short window.
+
+    This is only a *possible* password-spraying pattern: auth logs record
+    failures per account, not the passwords tried, so password reuse
+    (the same password tried across accounts) cannot be verified from
+    logs alone.
+    """
     by_ip: dict[str, list[LogEvent]] = defaultdict(list)
     for event in events:
         if event.event_type is EventType.LOGIN_FAILED and event.source_ip:
@@ -81,26 +96,38 @@ def detect_password_spraying(events: list[LogEvent]) -> list[Finding]:
         users = sorted({e.user for e in window})
         if len(users) >= SPRAY_DISTINCT_USERS:
             findings.append(_finding(
-                "ST-002", "Password spraying", "high",
+                "ST-002",
+                "Possible password-spraying pattern (multi-account failures)",
+                "high",
                 "T1110.003", "Brute Force: Password Spraying",
                 f"{ip} failed logins against {len(users)} distinct accounts "
-                f"({', '.join(users)}) within {SPRAY_WINDOW.seconds // 60} minutes.",
+                f"({', '.join(users)}) within {SPRAY_WINDOW.seconds // 60} "
+                "minutes. Possible spraying pattern only: password reuse "
+                "cannot be verified from auth logs, which do not record "
+                "the passwords tried.",
                 window,
             ))
     return findings
 
 
-def _network(ip: str) -> str:
-    """Coarse network identity (first two octets) — no GeoIP database is used."""
+def _source_prefix(ip: str) -> str:
+    """First two octets of an IPv4 address, used only as a coarse
+    source-prefix comparison. A two-octet prefix is NOT a network
+    boundary: it is not a subnet, not an ASN and not a location, and
+    addresses sharing a prefix may be unrelated while one network may
+    span many prefixes. No GeoIP database is used."""
     return ".".join(ip.split(".")[:2])
 
 
 def detect_rapid_source_change(events: list[LogEvent]) -> list[Finding]:
-    """Successful logins for one user from different networks close in time.
+    """Successful logins for one user from different source prefixes.
 
-    This is an impossible-travel *indicator*, not proof: without a GeoIP
-    database the toolkit cannot measure distance or speed. VPN egress
-    changes are a common benign cause and are called out in the report.
+    "Source prefix" means the first two IPv4 octets (see
+    ``_source_prefix``): a coarse comparison, not a network boundary,
+    subnet, ASN or location. This is an impossible-travel *indicator*,
+    not proof: without a GeoIP database the toolkit cannot measure
+    distance or speed. VPN egress changes are a common benign cause and
+    are called out in the report.
     """
     by_user: dict[str, list[LogEvent]] = defaultdict(list)
     for event in events:
@@ -112,43 +139,78 @@ def detect_rapid_source_change(events: list[LogEvent]) -> list[Finding]:
             gap = current.timestamp - previous.timestamp
             if (
                 gap <= RAPID_SOURCE_WINDOW
-                and _network(previous.source_ip) != _network(current.source_ip)
+                and _source_prefix(previous.source_ip) != _source_prefix(current.source_ip)
             ):
                 findings.append(_finding(
-                    "ST-003", "Rapid login source change", "medium",
+                    "ST-003", "Rapid login source-prefix change", "medium",
                     "T1078", "Valid Accounts",
                     f"'{user}' logged in from {previous.source_ip} and then "
                     f"{current.source_ip} {int(gap.total_seconds() // 60)} minutes "
-                    "later (different networks; verify against VPN/travel).",
+                    "later (different two-octet source prefixes -- a coarse "
+                    "comparison, not a network boundary; verify against "
+                    "VPN/travel).",
                     [previous, current],
                 ))
     return findings
 
 
 def detect_privilege_escalation(events: list[LogEvent]) -> list[Finding]:
-    """sudo commands, special-privilege logons and privileged group additions."""
+    """sudo audit events, 4728 group additions, 4672 special-privilege logons.
+
+    ST-004 (sudo) and ST-006 (4672) are informational audit events with
+    no automatic ATT&CK mapping: both occur constantly in legitimate
+    administration. ST-005 (4728) is the only one mapped, to T1098.007.
+    """
     findings = []
     for event in events:
         if event.event_type is EventType.SUDO_COMMAND:
             findings.append(_finding(
-                "ST-004", "Sudo command execution", "medium",
-                "T1548.003", "Abuse Elevation Control Mechanism: Sudo and Sudo Caching",
-                f"'{event.user}' ran a command via sudo on {event.host}: {event.detail}",
+                "ST-004", "Sudo command execution (informational audit event)",
+                "info", None, None,
+                f"'{event.user}' ran a command via sudo on {event.host}: "
+                f"{event.detail}. Informational audit event: sudo use is "
+                "routine administration and is not, by itself, evidence "
+                "of privilege-escalation abuse, so no MITRE ATT&CK "
+                "technique is assigned automatically.",
                 [event],
             ))
         elif event.event_type is EventType.GROUP_MEMBER_ADDED:
+            member = event.member or event.user
+            group = event.group or event.target
+            group_text = f" to group '{group}'" if group else ""
+            actor_text = (f" by Subject '{event.subject}'"
+                          if event.subject else "")
             findings.append(_finding(
-                "ST-005", "Account added to privileged group", "high",
-                "T1098", "Account Manipulation",
-                f"'{event.user}' was added to a security group on {event.host} "
-                f"({event.detail}).",
+                "ST-005",
+                "Account added to security-enabled global group (EventID 4728)",
+                "high",
+                "T1098.007",
+                "Account Manipulation: Additional Local or Domain Groups",
+                f"EventID 4728 on {event.host}: account '{member}' was "
+                f"added{group_text}{actor_text} ({event.detail}). "
+                "Coverage: 4728 covers security-enabled global groups "
+                "only; local Administrators additions (EventID 4732) and "
+                "universal-group additions (EventID 4756) are not "
+                "covered. No privileged-group filtering is applied, so "
+                "addition to any security-enabled global group fires, "
+                "privileged or not. Modelling limitation: native 4728 "
+                "separates Subject/Member/Target, but the simplified "
+                "Account= export collapses them; unless Subject=/Member=/"
+                "Target= keys are present, actor and member roles cannot "
+                "be confirmed from Account= alone.",
                 [event],
             ))
         elif event.event_type is EventType.SPECIAL_PRIVILEGES:
             findings.append(_finding(
-                "ST-006", "Special privileges assigned at logon", "low",
-                "T1078.002", "Valid Accounts: Domain Accounts",
-                f"'{event.user}' received special privileges at logon on {event.host}.",
+                "ST-006",
+                "Special privileges assigned at logon (EventID 4672, informational)",
+                "info", None, None,
+                f"'{event.user}' was assigned special privileges at logon "
+                f"on {event.host} (EventID 4672). Informational: this is "
+                "expected for legitimate administrator, SYSTEM and "
+                "service-account logons and is not, by itself, evidence "
+                "of compromise, so no MITRE ATT&CK technique is assigned "
+                "automatically.",
                 [event],
             ))
     return findings

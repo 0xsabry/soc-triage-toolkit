@@ -1,1 +1,0 @@
-alert tcp 203.0.113.9 any -> 198.51.100.7 22 (msg:"SOC-LAB Possible SSH brute force - SYN burst from documentation IP"; flags:S; threshold:type both, track by_src, count 5, seconds 60; sid:1000001; rev:1;)

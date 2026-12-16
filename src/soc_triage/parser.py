@@ -9,10 +9,21 @@ Linux sshd::
 Linux sudo::
     2026-12-01T03:01:00Z srv-01 sudo: mohamed : TTY=pts/0 ; PWD=/home/mohamed ; USER=root ; COMMAND=/bin/bash
 
-Windows Security (key=value export)::
+Windows Security (simplified normalized ``Account=`` key=value export)::
     2026-12-01T04:00:00Z WIN-DC01 Security EventID=4625 Account=admin SourceIP=203.0.113.9 LogonType=3
     EventIDs: 4624 success, 4625 failure, 4672 special privileges,
     4728 member added to a security-enabled global group.
+
+This Windows shape is a simplified, normalized key=value export invented
+for this toolkit. It is NOT native EVTX, NOT the Windows Event Log XML /
+message format, and NOT a format Windows produces by itself: a real
+deployment needs an adapter (e.g. an EVTX parser or a SIEM export) that
+maps native fields onto these keys. In particular the single ``Account=``
+field collapses roles that native events keep separate -- for 4728 the
+Subject (actor), Member (account added) and Target (group). If an export
+does carry ``Subject=`` / ``Member=`` / ``Target=`` / ``Group=`` keys the
+parser preserves them as separate fields; when only ``Account=`` is
+present, actor/member roles cannot be confirmed from it alone.
 """
 
 from __future__ import annotations
@@ -83,6 +94,8 @@ def parse_line(line: str) -> LogEvent | None:
     match = _WINDOWS.match(line)
     if match and match["eid"] in _WINDOWS_TYPES:
         ip = match["ip"]
+        extra = dict(re.findall(r"(Subject|Member|Target|Group)=(\S+)",
+                                match["rest"]))
         return LogEvent(
             timestamp=_parse_ts(match["ts"]),
             host=match["host"],
@@ -91,6 +104,10 @@ def parse_line(line: str) -> LogEvent | None:
             source_ip=ip if ip and ip != "-" else None,
             raw=line,
             detail=f"EventID={match['eid']} {match['rest'].strip()}".strip(),
+            subject=extra.get("Subject"),
+            member=extra.get("Member"),
+            target=extra.get("Target"),
+            group=extra.get("Group"),
         )
     return None
 

@@ -1,0 +1,6 @@
+# Possible SSH-port SYN burst (network experiment, separate from the
+# auth-log toolkit experiment in data/sample_auth.log). This rule sees
+# only TCP SYN packets to port 22: it cannot see SSH authentication
+# attempts or passwords, so a match is a possible SYN burst, not proof
+# of SSH brute force. Threshold: 5 SYNs / 60 s from one source.
+alert tcp 203.0.113.9 any -> 198.51.100.7 22 (msg:"SOC-LAB Possible SSH-port SYN burst from documentation IP"; flags:S; threshold:type both, track by_src, count 5, seconds 60; sid:1000001; rev:2;)

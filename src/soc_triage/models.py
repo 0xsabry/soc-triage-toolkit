@@ -28,6 +28,15 @@ class LogEvent:
     source_ip: str | None
     raw: str
     detail: str = ""
+    # Optional Windows fields, populated only when the simplified export
+    # carries them explicitly (Subject=/Member=/Target=/Group=). Native
+    # 4728 distinguishes Subject (actor), Member (account added) and
+    # Target (group); the simplified Account= export collapses these, so
+    # they stay None there and roles must not be inferred from Account=.
+    subject: str | None = None
+    member: str | None = None
+    target: str | None = None
+    group: str | None = None
 
     def to_dict(self) -> dict:
         data = asdict(self)
@@ -42,9 +51,13 @@ class Finding:
 
     rule_id: str
     title: str
+    # Manually configured triage priority for the rule, not a computed
+    # risk score (see README "Severities").
     severity: str
-    mitre_technique: str
-    mitre_name: str
+    # None when no ATT&CK mapping is asserted (informational audit events
+    # such as ST-004 sudo / ST-006 EventID 4672).
+    mitre_technique: str | None
+    mitre_name: str | None
     summary: str
     first_seen: datetime
     last_seen: datetime

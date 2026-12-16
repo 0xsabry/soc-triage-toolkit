@@ -7,10 +7,13 @@ plants one instance of each pattern the detectors look for, plus benign
 noise that must NOT fire:
 
 - SSH brute force against ``admin`` (8 failures / 6 minutes)
-- Password spraying from one IP against 6 accounts
-- A user succeeding from two different networks 25 minutes apart
-- One sudo command, one Windows privileged-group addition (4728),
-  one special-privileges logon (4672)
+- Possible password-spraying pattern: one IP failing against 6 accounts
+  (password reuse cannot be verified from auth logs)
+- A user succeeding from two different two-octet source prefixes
+  25 minutes apart (prefix comparison, not a network boundary)
+- One sudo command (informational audit event), one Windows
+  security-enabled global group addition (4728), one
+  special-privileges logon (4672, informational)
 - Benign: normal logins, 2 typos, a slow trickle of failures below threshold
 """
 
@@ -62,13 +65,13 @@ def generate() -> list[str]:
         moment = start + timedelta(seconds=45 * i)
         add(moment, sshd(moment, "Failed", "admin", "203.0.113.9", 51200 + i))
 
-    # Planted password spraying: 6 accounts, one source, 4 minutes.
+    # Planted possible-spraying pattern: 6 accounts, one source, 4 minutes.
     start = BASE + timedelta(hours=3, minutes=2)
     for i, user in enumerate(["ahmed", "nour", "karim", "huda", "tarek", "mona"]):
         moment = start + timedelta(seconds=40 * i)
         add(moment, windows(moment, 4625, user, "203.0.113.66", " LogonType=3"))
 
-    # Planted rapid source change: mohamed succeeds from a new network.
+    # Planted rapid source-prefix change: mohamed, new two-octet prefix.
     moment = BASE + timedelta(hours=4, minutes=30)
     add(moment, sshd(moment, "Accepted", "mohamed", "198.51.100.7", 51300))
     moment = BASE + timedelta(hours=4, minutes=55)

@@ -43,6 +43,21 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(event.event_type, EventType.SUDO_COMMAND)
         self.assertIn("/bin/bash", event.detail)
 
+    def test_windows_subject_member_target_fields(self):
+        event = parse_line(
+            "2026-12-01T04:00:00Z WIN-DC01 Security EventID=4728 "
+            "Account=temp.contractor SourceIP=- Subject=admin1 "
+            "Member=temp.contractor Target=DomainAdmins Group=DomainAdmins")
+        self.assertEqual(event.subject, "admin1")
+        self.assertEqual(event.member, "temp.contractor")
+        self.assertEqual(event.target, "DomainAdmins")
+        self.assertEqual(event.group, "DomainAdmins")
+        plain = parse_line(
+            "2026-12-01T04:00:00Z WIN-DC01 Security EventID=4728 "
+            "Account=temp.contractor SourceIP=- Group=DomainAdmins")
+        self.assertIsNone(plain.subject)
+        self.assertIsNone(plain.member)
+
     def test_windows_events(self):
         for eid, expected in [(4624, EventType.LOGIN_SUCCESS),
                               (4625, EventType.LOGIN_FAILED),
@@ -97,6 +112,66 @@ class DetectorTests(unittest.TestCase):
 
     def test_total_findings_on_sample(self):
         self.assertEqual(len(run_all_detectors(self.events)), 6)
+
+
+class QualifiedFindingTests(unittest.TestCase):
+    """Revision regressions: informational events, qualified wording."""
+
+    @classmethod
+    def setUpClass(cls):
+        events, _ = parse_lines(generate())
+        cls.by_id = {f.rule_id: f for f in run_all_detectors(events)}
+
+    def test_st004_sudo_informational_no_mitre(self):
+        finding = self.by_id["ST-004"]
+        self.assertEqual(finding.severity, "info")
+        self.assertIsNone(finding.mitre_technique)
+        self.assertIn("informational audit event", finding.title)
+        self.assertNotIn("T1548.003", finding.summary)
+
+    def test_st006_4672_informational_no_t1078_002(self):
+        finding = self.by_id["ST-006"]
+        self.assertEqual(finding.severity, "info")
+        self.assertIsNone(finding.mitre_technique)
+        self.assertIn("SYSTEM", finding.summary)
+        self.assertIn("service-account", finding.summary)
+
+    def test_st002_possible_spraying_wording(self):
+        finding = self.by_id["ST-002"]
+        self.assertEqual(
+            finding.title,
+            "Possible password-spraying pattern (multi-account failures)")
+        self.assertIn("password reuse cannot be verified", finding.summary)
+
+    def test_st003_source_prefix_not_network_boundary(self):
+        finding = self.by_id["ST-003"]
+        self.assertIn("source-prefix", finding.title)
+        self.assertIn("not a network boundary", finding.summary)
+
+    def test_st005_t1098_007_and_coverage_limits(self):
+        finding = self.by_id["ST-005"]
+        self.assertEqual(finding.mitre_technique, "T1098.007")
+        for text in ("security-enabled global groups only", "4732", "4756",
+                     "No privileged-group filtering",
+                     "Subject/Member/Target"):
+            self.assertIn(text, finding.summary)
+
+    def test_evidence_capped_at_five_lines(self):
+        # ST-001 has 8 events; evidence excerpt must cap at 5 lines.
+        self.assertEqual(self.by_id["ST-001"].event_count, 8)
+        self.assertEqual(len(self.by_id["ST-001"].evidence), 5)
+        for finding in self.by_id.values():
+            self.assertLessEqual(len(finding.evidence), 5)
+
+    def test_sample_severity_counts(self):
+        events, unparsed = parse_lines(generate())
+        report = build_report(events, run_all_detectors(events), unparsed)
+        self.assertEqual(report["findings_by_severity"],
+                         {"high": 3, "medium": 1, "info": 2})
+        self.assertNotIn("T1548.003", report["mitre_techniques"])
+        self.assertNotIn("T1078.002", report["mitre_techniques"])
+        self.assertIn("not computed risk scores", report["severity_note"])
+        self.assertIn("not computed risk scores", render_markdown(report))
 
 
 class ReportTests(unittest.TestCase):
