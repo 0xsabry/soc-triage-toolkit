@@ -36,6 +36,30 @@ class ParserTests(unittest.TestCase):
             "invalid user oracle from 203.0.113.9 port 51234 ssh2")
         self.assertEqual(event.user, "oracle")
 
+    def test_invalid_source_ip_is_not_used_for_source_correlation(self):
+        lines = [
+            "2026-12-01T04:00:00Z WIN-DC01 Security EventID=4624 "
+            "Account=admin SourceIP=999.1.1.1",
+            "2026-12-01T04:01:00Z WIN-DC01 Security EventID=4624 "
+            "Account=admin SourceIP=999.2.1.1",
+            "2026-12-01T04:02:00Z WIN-DC01 Security EventID=4624 "
+            "Account=admin SourceIP=2001:db8::1",
+        ]
+        events = [parse_line(line) for line in lines]
+        self.assertTrue(all(event is not None for event in events))
+        self.assertTrue(all(event.source_ip is None for event in events))
+        self.assertTrue(all(event.raw == line
+                            for event, line in zip(events, lines)))
+        self.assertEqual(detect_rapid_source_change(events), [])
+
+    def test_sshd_invalid_octets_preserve_event_without_source_ip(self):
+        event = parse_line(
+            "2026-12-01T02:14:03Z srv-01 sshd[811]: Failed password for admin "
+            "from 999.1.1.1 port 51234 ssh2")
+        self.assertIsNotNone(event)
+        self.assertIsNone(event.source_ip)
+        self.assertEqual(event.user, "admin")
+
     def test_sudo(self):
         event = parse_line(
             "2026-12-01T03:01:00Z srv-01 sudo: mohamed : TTY=pts/0 ; "

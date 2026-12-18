@@ -105,6 +105,10 @@ covered, and no privileged-group filtering is applied, so addition to
 any security-enabled global group fires. Evidence excerpts in findings
 are capped at 5 lines.
 
+Only valid IPv4 source addresses are used for source-prefix correlation.
+Malformed, non-IPv4, and placeholder values remain in the raw event but are
+not treated as source IPs.
+
 ### Severities
 
 Severities (`info`/`low`/`medium`/`high`) are manually configured triage

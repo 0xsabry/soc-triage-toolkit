@@ -24,10 +24,14 @@ Subject (actor), Member (account added) and Target (group). If an export
 does carry ``Subject=`` / ``Member=`` / ``Target=`` / ``Group=`` keys the
 parser preserves them as separate fields; when only ``Account=`` is
 present, actor/member roles cannot be confirmed from it alone.
+
+Only valid IPv4 values are exposed as ``source_ip`` for correlation. Invalid
+or unsupported values remain in the raw event but are not used as addresses.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from datetime import datetime, timezone
 
@@ -52,6 +56,16 @@ _WINDOWS_TYPES = {
     "4672": EventType.SPECIAL_PRIVILEGES,
     "4728": EventType.GROUP_MEMBER_ADDED,
 }
+
+
+def _supported_source_ip(value: str | None) -> str | None:
+    """Return a valid supported IPv4 address, or None for absent/invalid data."""
+    if not value or value == "-":
+        return None
+    try:
+        return str(ipaddress.IPv4Address(value))
+    except ipaddress.AddressValueError:
+        return None
 
 
 def _parse_ts(value: str) -> datetime | None:
@@ -84,7 +98,7 @@ def parse_line(line: str) -> LogEvent | None:
                 else EventType.LOGIN_SUCCESS
             ),
             user=match["user"],
-            source_ip=match["ip"],
+            source_ip=_supported_source_ip(match["ip"]),
             raw=line,
         )
 
@@ -116,7 +130,7 @@ def parse_line(line: str) -> LogEvent | None:
             host=match["host"],
             event_type=_WINDOWS_TYPES[match["eid"]],
             user=match["user"],
-            source_ip=ip if ip and ip != "-" else None,
+            source_ip=_supported_source_ip(ip),
             raw=line,
             detail=f"EventID={match['eid']} {match['rest'].strip()}".strip(),
             subject=extra.get("Subject"),
