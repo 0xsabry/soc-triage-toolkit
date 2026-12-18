@@ -69,9 +69,17 @@ class ParserTests(unittest.TestCase):
             self.assertEqual(event.event_type, expected)
 
     def test_unparsed_lines_counted(self):
-        events, unparsed = parse_lines(["garbage line", "", "also garbage"])
-        self.assertEqual(events, [])
+        events, unparsed = parse_lines([
+            "garbage line",
+            "",
+            "2026-99-99T02:14:03Z srv-01 sshd[811]: Failed password for admin "
+            "from 203.0.113.9 port 51234 ssh2",
+            "2026-12-01T02:14:03Z srv-01 sshd[811]: Failed password for admin "
+            "from 203.0.113.9 port 51234 ssh2",
+        ])
         self.assertEqual(unparsed, 2)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].user, "admin")
 
 
 class DetectorTests(unittest.TestCase):
