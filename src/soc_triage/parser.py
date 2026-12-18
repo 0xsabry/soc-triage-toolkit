@@ -54,8 +54,14 @@ _WINDOWS_TYPES = {
 }
 
 
-def _parse_ts(value: str) -> datetime:
-    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+def _parse_ts(value: str) -> datetime | None:
+    """Parse the supported UTC timestamp, returning None for invalid values."""
+    try:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=timezone.utc
+        )
+    except ValueError:
+        return None
 
 
 def parse_line(line: str) -> LogEvent | None:
@@ -66,8 +72,11 @@ def parse_line(line: str) -> LogEvent | None:
 
     match = _SSHD.match(line)
     if match:
+        timestamp = _parse_ts(match["ts"])
+        if timestamp is None:
+            return None
         return LogEvent(
-            timestamp=_parse_ts(match["ts"]),
+            timestamp=timestamp,
             host=match["host"],
             event_type=(
                 EventType.LOGIN_FAILED
@@ -81,8 +90,11 @@ def parse_line(line: str) -> LogEvent | None:
 
     match = _SUDO.match(line)
     if match:
+        timestamp = _parse_ts(match["ts"])
+        if timestamp is None:
+            return None
         return LogEvent(
-            timestamp=_parse_ts(match["ts"]),
+            timestamp=timestamp,
             host=match["host"],
             event_type=EventType.SUDO_COMMAND,
             user=match["user"],
@@ -93,11 +105,14 @@ def parse_line(line: str) -> LogEvent | None:
 
     match = _WINDOWS.match(line)
     if match and match["eid"] in _WINDOWS_TYPES:
+        timestamp = _parse_ts(match["ts"])
+        if timestamp is None:
+            return None
         ip = match["ip"]
         extra = dict(re.findall(r"(Subject|Member|Target|Group)=(\S+)",
                                 match["rest"]))
         return LogEvent(
-            timestamp=_parse_ts(match["ts"]),
+            timestamp=timestamp,
             host=match["host"],
             event_type=_WINDOWS_TYPES[match["eid"]],
             user=match["user"],
