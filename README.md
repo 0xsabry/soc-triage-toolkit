@@ -46,7 +46,7 @@ rename; the alert text now reads "Possible SSH-port SYN burst"):
 
 ![Recorded terminal demo](docs/evidence/demo.gif)
 
-Unit tests (28 passing; screenshot shows an earlier 21-test suite):
+Unit tests (29 passing; screenshot shows an earlier 21-test suite):
 
 ![Unit tests](docs/evidence/tests-real.png)
 
@@ -141,7 +141,7 @@ findings: 6 {'high': 3, 'medium': 1, 'info': 2}
   [ST-006] INFO   Special privileges assigned at logon (EventID 4672, informational) — 'svc-backup' was assigned special privileges at logon on WIN-DC01 (EventID 4672). Informational: this is expected for legitimate administrator, SYSTEM and service-account logons and is not, by itself, evidence of compromise, so no MITRE ATT&CK technique is assigned automatically.
 ```
 
-25 unit tests pass; the benign below-threshold trickle in the sample
+29 unit tests pass; the benign below-threshold trickle in the sample
 (4 failures over 3 hours) correctly produces no finding.
 
 ## Honest limits
