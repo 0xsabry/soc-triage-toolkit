@@ -36,6 +36,28 @@ class ParserTests(unittest.TestCase):
             "invalid user oracle from 203.0.113.9 port 51234 ssh2")
         self.assertEqual(event.user, "oracle")
 
+    def test_explicit_offsets_normalize_dst_fold_instants_to_utc(self):
+        lines = [
+            "2026-10-25T02:30:00+01:00 srv-01 sshd[812]: Failed password "
+            "for admin from 203.0.113.9 port 51235 ssh2",
+            "2026-10-25T02:30:00+02:00 srv-01 sshd[811]: Failed password "
+            "for admin from 203.0.113.9 port 51234 ssh2",
+        ]
+        events, unparsed = parse_lines(lines)
+        self.assertEqual(unparsed, 0)
+        self.assertEqual(
+            [event.timestamp.isoformat() for event in events],
+            ["2026-10-25T00:30:00+00:00", "2026-10-25T01:30:00+00:00"],
+        )
+
+    def test_naive_or_overprecision_timestamp_is_rejected(self):
+        for timestamp in ("2026-12-01T02:14:03", "2026-12-01T02:14:03.1234567Z"):
+            line = (
+                f"{timestamp} srv-01 sshd[811]: Failed password for admin "
+                "from 203.0.113.9 port 51234 ssh2"
+            )
+            self.assertIsNone(parse_line(line))
+
     def test_invalid_source_ip_is_not_used_for_source_correlation(self):
         lines = [
             "2026-12-01T04:00:00Z WIN-DC01 Security EventID=4624 "
