@@ -39,6 +39,33 @@ def _window(events: list[LogEvent], span: timedelta) -> list[LogEvent] | None:
     return best or None
 
 
+def _most_diverse_window(events: list[LogEvent], span: timedelta) -> list[LogEvent] | None:
+    """Return the time window with most distinct users, then most events.
+
+    ``events`` must be sorted by timestamp. Password-spray qualification is
+    based on distinct accounts, so unrelated volume against one account must
+    not displace a smaller but more diverse qualifying window.
+    """
+    best: list[LogEvent] = []
+    best_user_count = 0
+    user_counts: dict[str, int] = {}
+    start = 0
+    for end, event in enumerate(events):
+        user_counts[event.user] = user_counts.get(event.user, 0) + 1
+        while event.timestamp - events[start].timestamp > span:
+            expired_user = events[start].user
+            user_counts[expired_user] -= 1
+            if user_counts[expired_user] == 0:
+                del user_counts[expired_user]
+            start += 1
+        candidate = events[start : end + 1]
+        score = (len(user_counts), len(candidate))
+        if score > (best_user_count, len(best)):
+            best = candidate
+            best_user_count = len(user_counts)
+    return best or None
+
+
 def _finding(rule_id, title, severity, technique, name, summary, events):
     return Finding(
         rule_id=rule_id,
@@ -92,7 +119,7 @@ def detect_password_spraying(events: list[LogEvent]) -> list[Finding]:
     findings = []
     for ip, group in sorted(by_ip.items()):
         group.sort(key=lambda event: event.timestamp)
-        window = _window(group, SPRAY_WINDOW)
+        window = _most_diverse_window(group, SPRAY_WINDOW)
         if not window:
             continue
         users = sorted({e.user for e in window})

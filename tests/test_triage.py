@@ -149,6 +149,27 @@ class DetectorTests(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertEqual(len(findings[0].users), 6)
 
+    def test_spraying_uses_diverse_window_not_larger_single_user_burst(self):
+        ip = "203.0.113.77"
+        lines = [
+            f"2026-12-01T00:00:0{i}Z host sshd[1]: Failed password "
+            f"for admin from {ip} port {5000 + i} ssh2"
+            for i in range(6)
+        ]
+        lines.extend(
+            f"2026-12-01T00:20:0{i}Z host sshd[1]: Failed password "
+            f"for user{i} from {ip} port {5100 + i} ssh2"
+            for i in range(5)
+        )
+        events = [parse_line(line) for line in lines]
+
+        findings = detect_password_spraying(events)
+
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].users, [f"user{i}" for i in range(5)])
+        self.assertEqual(findings[0].event_count, 5)
+        self.assertEqual(findings[0].first_seen.minute, 20)
+
     def test_rapid_source_change_fires_once(self):
         findings = detect_rapid_source_change(self.events)
         self.assertEqual(len(findings), 1)
