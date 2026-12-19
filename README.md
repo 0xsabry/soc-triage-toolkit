@@ -46,7 +46,7 @@ rename; the alert text now reads "Possible SSH-port SYN burst"):
 
 ![Recorded terminal demo](docs/evidence/demo.gif)
 
-Unit tests (25 passing; screenshot shows the earlier 21-test suite):
+Unit tests (28 passing; screenshot shows an earlier 21-test suite):
 
 ![Unit tests](docs/evidence/tests-real.png)
 

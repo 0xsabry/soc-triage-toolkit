@@ -64,6 +64,7 @@ def detect_brute_force(events: list[LogEvent]) -> list[Finding]:
             groups[(event.user, event.source_ip)].append(event)
     findings = []
     for (user, ip), group in sorted(groups.items()):
+        group.sort(key=lambda event: event.timestamp)
         window = _window(group, BRUTE_FORCE_WINDOW)
         if window and len(window) >= BRUTE_FORCE_THRESHOLD:
             findings.append(_finding(
@@ -90,6 +91,7 @@ def detect_password_spraying(events: list[LogEvent]) -> list[Finding]:
             by_ip[event.source_ip].append(event)
     findings = []
     for ip, group in sorted(by_ip.items()):
+        group.sort(key=lambda event: event.timestamp)
         window = _window(group, SPRAY_WINDOW)
         if not window:
             continue
@@ -135,6 +137,7 @@ def detect_rapid_source_change(events: list[LogEvent]) -> list[Finding]:
             by_user[event.user].append(event)
     findings = []
     for user, group in sorted(by_user.items()):
+        group.sort(key=lambda event: event.timestamp)
         for previous, current in zip(group, group[1:]):
             gap = current.timestamp - previous.timestamp
             if (

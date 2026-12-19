@@ -167,6 +167,31 @@ class DetectorTests(unittest.TestCase):
     def test_total_findings_on_sample(self):
         self.assertEqual(len(run_all_detectors(self.events)), 6)
 
+    def test_brute_force_ignores_out_of_order_events(self):
+        timestamps = [0, 20, 21, 1, 2, 3]
+        events = [parse_line(
+            f"2026-12-01T00:{minute:02}:00Z host sshd[1]: Failed password "
+            f"for admin from 203.0.113.8 port {51000 + index} ssh2")
+            for index, minute in enumerate(timestamps)]
+        self.assertEqual(detect_brute_force(events), [])
+
+    def test_spraying_ignores_out_of_order_events(self):
+        timestamps = [0, 20, 21, 1, 2, 3]
+        events = [parse_line(
+            f"2026-12-01T00:{minute:02}:00Z host sshd[1]: Failed password "
+            f"for user{index} from 203.0.113.8 port {51000 + index} ssh2")
+            for index, minute in enumerate(timestamps)]
+        self.assertEqual(detect_password_spraying(events), [])
+
+    def test_rapid_source_change_ignores_reverse_chronology(self):
+        events = [
+            parse_line("2026-12-01T02:00:00Z host sshd[1]: Accepted password "
+                       "for admin from 198.51.100.8 port 51002 ssh2"),
+            parse_line("2026-12-01T00:00:00Z host sshd[1]: Accepted password "
+                       "for admin from 203.0.113.8 port 51001 ssh2"),
+        ]
+        self.assertEqual(detect_rapid_source_change(events), [])
+
 
 class QualifiedFindingTests(unittest.TestCase):
     """Revision regressions: informational events, qualified wording."""
