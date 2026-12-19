@@ -1,6 +1,7 @@
 """Parsers for Linux sshd/sudo lines and Windows Security event exports.
 
-Supported input shapes (one event per line, ISO-8601 UTC timestamps):
+Supported input shapes (one event per line, ISO-8601 timestamps with `Z` or
+an explicit numeric offset; parsed instants are normalized to UTC):
 
 Linux sshd::
     2026-12-01T02:14:03Z srv-01 sshd[811]: Failed password for admin from 203.0.113.9 port 51234 ssh2
@@ -57,6 +58,11 @@ _WINDOWS_TYPES = {
     "4728": EventType.GROUP_MEMBER_ADDED,
 }
 
+_TIMESTAMP = re.compile(
+    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$"
+)
+
 
 def _supported_source_ip(value: str | None) -> str | None:
     """Return a valid supported IPv4 address, or None for absent/invalid data."""
@@ -69,13 +75,18 @@ def _supported_source_ip(value: str | None) -> str | None:
 
 
 def _parse_ts(value: str) -> datetime | None:
-    """Parse the supported UTC timestamp, returning None for invalid values."""
+    """Parse an explicit-zone ISO timestamp and normalize its instant to UTC."""
+    if not _TIMESTAMP.fullmatch(value):
+        return None
     try:
-        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(
-            tzinfo=timezone.utc
+        parsed = datetime.fromisoformat(
+            value[:-1] + "+00:00" if value.endswith("Z") else value
         )
     except ValueError:
         return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed.astimezone(timezone.utc)
 
 
 def parse_line(line: str) -> LogEvent | None:
