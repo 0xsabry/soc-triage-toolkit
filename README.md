@@ -8,6 +8,10 @@ calls. (Optional exception: `tools/generate_sample_pcap.py` uses Scapy,
 only to regenerate the sample pcap; it is not needed to run the toolkit,
 its tests, or to use the shipped pcap.)
 
+Event timestamps accept ISO-8601 values with `Z` or an explicit numeric
+UTC offset and are normalized to UTC. Naive local timestamps are rejected
+because daylight-saving transitions can make them ambiguous.
+
 **Author:** Mohamed Sabry Hamdan — SOC Analyst L1 candidate, Egypt.
 
 ## Evidence
@@ -42,7 +46,7 @@ rename; the alert text now reads "Possible SSH-port SYN burst"):
 
 ![Recorded terminal demo](docs/evidence/demo.gif)
 
-Unit tests (21 passing; screenshot predates the 16 Dec 2026 revision):
+Unit tests (25 passing; screenshot shows the earlier 21-test suite):
 
 ![Unit tests](docs/evidence/tests-real.png)
 
@@ -137,7 +141,7 @@ findings: 6 {'high': 3, 'medium': 1, 'info': 2}
   [ST-006] INFO   Special privileges assigned at logon (EventID 4672, informational) — 'svc-backup' was assigned special privileges at logon on WIN-DC01 (EventID 4672). Informational: this is expected for legitimate administrator, SYSTEM and service-account logons and is not, by itself, evidence of compromise, so no MITRE ATT&CK technique is assigned automatically.
 ```
 
-21 unit tests pass; the benign below-threshold trickle in the sample
+25 unit tests pass; the benign below-threshold trickle in the sample
 (4 failures over 3 hours) correctly produces no finding.
 
 ## Honest limits
